@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CourierController;
+use App\Http\Controllers\NearestCourierController;
 use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,7 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 Route::middleware(['auth', 'dispatcher'])->group(function () {
+    Route::get('couriers/nearest', NearestCourierController::class)->name('couriers.nearest');
     Route::resource('orders', OrderController::class);
     Route::resource('couriers', CourierController::class)->except('show');
 });

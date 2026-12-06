@@ -4,6 +4,7 @@ import 'models/auth_session.dart';
 import 'screens/login_screen.dart';
 import 'screens/orders_screen.dart';
 import 'services/courier_api.dart';
+import 'services/location_service.dart';
 import 'services/session_store.dart';
 
 void main() {
@@ -11,10 +12,16 @@ void main() {
 }
 
 class CourierApp extends StatefulWidget {
-  const CourierApp({super.key, this.api, this.sessionStore});
+  const CourierApp({
+    super.key,
+    this.api,
+    this.sessionStore,
+    this.locationService,
+  });
 
   final CourierApi? api;
   final SessionStore? sessionStore;
+  final CourierLocationService? locationService;
 
   @override
   State<CourierApp> createState() => _CourierAppState();
@@ -105,6 +112,7 @@ class _CourierAppState extends State<CourierApp> {
               token: _token!,
               onLogout: _handleLogout,
               onSessionExpired: _handleLogout,
+              locationService: widget.locationService,
             ),
     );
   }

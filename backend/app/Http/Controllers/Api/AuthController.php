@@ -46,6 +46,7 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        $request->user()->courierProfile()->update(['is_online' => false]);
         $request->user()->currentAccessToken()?->delete();
 
         return response()->json(['message' => 'Вы вышли из аккаунта.']);

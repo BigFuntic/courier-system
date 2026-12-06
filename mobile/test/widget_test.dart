@@ -3,6 +3,7 @@ import 'package:courier_mobile/models/auth_session.dart';
 import 'package:courier_mobile/models/courier_user.dart';
 import 'package:courier_mobile/models/delivery_order.dart';
 import 'package:courier_mobile/services/courier_api.dart';
+import 'package:courier_mobile/services/location_service.dart';
 import 'package:courier_mobile/services/session_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +11,11 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   testWidgets('shows courier login when no token is stored', (tester) async {
     await tester.pumpWidget(
-      CourierApp(api: FakeCourierApi(), sessionStore: MemorySessionStore()),
+      CourierApp(
+        api: FakeCourierApi(),
+        sessionStore: MemorySessionStore(),
+        locationService: FakeLocationService(),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -23,7 +28,13 @@ void main() {
   ) async {
     final api = FakeCourierApi();
     final store = MemorySessionStore();
-    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('password-field')), 'password');
@@ -43,7 +54,13 @@ void main() {
     final api = FakeCourierApi()
       ..loginError = const ApiException('Неверная почта или пароль.', 422);
     final store = MemorySessionStore();
-    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('password-field')), 'wrong');
@@ -58,12 +75,43 @@ void main() {
   testWidgets('stored token opens orders without login', (tester) async {
     final store = MemorySessionStore()..token = 'saved-token';
     final api = FakeCourierApi();
-    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Мои заказы'), findsOneWidget);
     expect(api.lastOrdersToken, 'saved-token');
     expect(find.text('Тверская улица, 10'), findsOneWidget);
+    expect(api.lastLocationToken, isNull);
+    expect(
+      find.text('Включите GPS и разрешите доступ к геопозиции'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('current location is sent to the server', (tester) async {
+    final store = MemorySessionStore()..token = 'saved-token';
+    final api = FakeCourierApi();
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(
+          const CourierCoordinates(latitude: 55.7558, longitude: 37.6173),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(api.lastLocationToken, 'saved-token');
+    expect(api.lastLatitude, 55.7558);
+    expect(api.lastLongitude, 37.6173);
+    expect(find.text('Геопозиция передана диспетчеру'), findsOneWidget);
   });
 
   testWidgets('expired token is cleared and login is displayed', (
@@ -72,7 +120,13 @@ void main() {
     final store = MemorySessionStore()..token = 'expired-token';
     final api = FakeCourierApi()
       ..ordersError = const ApiException('Unauthenticated.', 401);
-    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(store.token, isNull);
@@ -85,6 +139,9 @@ class FakeCourierApi implements CourierApi {
   ApiException? ordersError;
   String? lastDeviceName;
   String? lastOrdersToken;
+  String? lastLocationToken;
+  double? lastLatitude;
+  double? lastLongitude;
 
   @override
   Future<AuthSession> login({
@@ -133,5 +190,25 @@ class FakeCourierApi implements CourierApi {
   }
 
   @override
+  Future<void> updateLocation(
+    String token, {
+    required double latitude,
+    required double longitude,
+  }) async {
+    lastLocationToken = token;
+    lastLatitude = latitude;
+    lastLongitude = longitude;
+  }
+
+  @override
   Future<void> logout(String token) async {}
+}
+
+class FakeLocationService implements CourierLocationService {
+  FakeLocationService([this.coordinates]);
+
+  final CourierCoordinates? coordinates;
+
+  @override
+  Future<CourierCoordinates?> currentCoordinates() async => coordinates;
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/delivery_order.dart';
 import '../services/courier_api.dart';
+import '../services/location_service.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({
@@ -10,18 +11,22 @@ class OrdersScreen extends StatefulWidget {
     required this.token,
     required this.onLogout,
     required this.onSessionExpired,
+    this.locationService,
   });
 
   final CourierApi api;
   final String token;
   final VoidCallback onLogout;
   final VoidCallback onSessionExpired;
+  final CourierLocationService? locationService;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
+  late final CourierLocationService _locationService =
+      widget.locationService ?? GeolocatorLocationService();
   final _filters = <String, String>{
     '': 'Все',
     'assigned': 'Назначены',
@@ -33,11 +38,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
   bool _isLoading = true;
   String? _error;
   String _selectedStatus = '';
+  bool _isUpdatingLocation = false;
+  String _locationStatus = 'Геопозиция ещё не передана';
 
   @override
   void initState() {
     super.initState();
     _loadOrders();
+    _updateLocation();
   }
 
   Future<void> _loadOrders() async {
@@ -69,6 +77,57 @@ class _OrdersScreenState extends State<OrdersScreen> {
         });
       }
     }
+  }
+
+  Future<void> _updateLocation() async {
+    if (_isUpdatingLocation) {
+      return;
+    }
+
+    setState(() => _isUpdatingLocation = true);
+
+    try {
+      final coordinates = await _locationService.currentCoordinates();
+      if (coordinates == null) {
+        if (mounted) {
+          setState(() {
+            _locationStatus = 'Включите GPS и разрешите доступ к геопозиции';
+          });
+        }
+        return;
+      }
+
+      await widget.api.updateLocation(
+        widget.token,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+      );
+      if (mounted) {
+        setState(() => _locationStatus = 'Геопозиция передана диспетчеру');
+      }
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) {
+        widget.onSessionExpired();
+        return;
+      }
+      if (mounted) {
+        setState(() => _locationStatus = error.message);
+      }
+    } on Exception {
+      if (mounted) {
+        setState(() {
+          _locationStatus = 'Не удалось определить геопозицию';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingLocation = false);
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_loadOrders(), _updateLocation()]);
   }
 
   Future<void> _logout() async {
@@ -146,7 +205,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: _loadOrders,
+            onPressed: _refresh,
             icon: const Icon(Icons.refresh),
             tooltip: 'Обновить заказы',
           ),
@@ -158,7 +217,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadOrders,
+        onRefresh: _refresh,
         child: CustomScrollView(
           key: const Key('orders-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
@@ -184,7 +243,34 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           : 'Доставок в списке: ${_orders.length}',
                       style: const TextStyle(color: Color(0xFF61736E)),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.my_location,
+                          size: 18,
+                          color: Color(0xFF157A73),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            _locationStatus,
+                            style: const TextStyle(
+                              color: Color(0xFF61736E),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          key: const Key('update-location-button'),
+                          onPressed: _isUpdatingLocation
+                              ? null
+                              : _updateLocation,
+                          child: const Text('Обновить'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     SizedBox(
                       height: 40,
                       child: ListView.separated(

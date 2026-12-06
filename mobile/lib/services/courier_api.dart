@@ -14,6 +14,11 @@ abstract interface class CourierApi {
     required String deviceName,
   });
   Future<List<DeliveryOrder>> fetchOrders(String token, {String? status});
+  Future<void> updateLocation(
+    String token, {
+    required double latitude,
+    required double longitude,
+  });
   Future<void> logout(String token);
 }
 
@@ -80,6 +85,22 @@ class ApiClient implements CourierApi {
     return (data['data'] as List<dynamic>)
         .map((order) => DeliveryOrder.fromJson(order as Map<String, dynamic>))
         .toList();
+  }
+
+  @override
+  Future<void> updateLocation(
+    String token, {
+    required double latitude,
+    required double longitude,
+  }) async {
+    final response = await _send(
+      () => _httpClient.post(
+        _uri('/api/location'),
+        headers: _headers(token),
+        body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+      ),
+    );
+    _decode(response);
   }
 
   @override

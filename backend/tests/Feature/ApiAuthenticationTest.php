@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CourierProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
@@ -41,6 +42,20 @@ class ApiAuthenticationTest extends TestCase
             'email' => 'Неверная почта или пароль.',
         ]);
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_logout_marks_courier_offline(): void
+    {
+        $courier = User::factory()->create();
+        CourierProfile::factory()->online()->for($courier)->create();
+
+        $response = $this->actingAs($courier, 'sanctum')->postJson('/api/logout');
+
+        $response->assertOk();
+        $this->assertDatabaseHas('courier_profiles', [
+            'user_id' => $courier->id,
+            'is_online' => false,
+        ]);
     }
 
     public function test_returns_403_when_dispatcher_tries_mobile_login(): void
