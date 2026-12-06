@@ -1,0 +1,137 @@
+import 'package:courier_mobile/main.dart';
+import 'package:courier_mobile/models/auth_session.dart';
+import 'package:courier_mobile/models/courier_user.dart';
+import 'package:courier_mobile/models/delivery_order.dart';
+import 'package:courier_mobile/services/courier_api.dart';
+import 'package:courier_mobile/services/session_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  testWidgets('shows courier login when no token is stored', (tester) async {
+    await tester.pumpWidget(
+      CourierApp(api: FakeCourierApi(), sessionStore: MemorySessionStore()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Вход курьера'), findsOneWidget);
+    expect(find.byKey(const Key('login-button')), findsOneWidget);
+  });
+
+  testWidgets('successful login saves token and displays assigned orders', (
+    tester,
+  ) async {
+    final api = FakeCourierApi();
+    final store = MemorySessionStore();
+    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('password-field')), 'password');
+    await tester.tap(find.byKey(const Key('login-button')));
+    await tester.pumpAndSettle();
+
+    expect(store.token, 'test-token');
+    expect(api.lastDeviceName, 'Flutter courier');
+    expect(find.text('Тверская улица, 10'), findsOneWidget);
+    expect(find.text('Анна Смирнова'), findsOneWidget);
+    expect(find.text('Назначен'), findsOneWidget);
+  });
+
+  testWidgets('failed login shows server message without saving token', (
+    tester,
+  ) async {
+    final api = FakeCourierApi()
+      ..loginError = const ApiException('Неверная почта или пароль.', 422);
+    final store = MemorySessionStore();
+    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('password-field')), 'wrong');
+    await tester.tap(find.byKey(const Key('login-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Неверная почта или пароль.'), findsOneWidget);
+    expect(store.token, isNull);
+    expect(find.text('Вход курьера'), findsOneWidget);
+  });
+
+  testWidgets('stored token opens orders without login', (tester) async {
+    final store = MemorySessionStore()..token = 'saved-token';
+    final api = FakeCourierApi();
+    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Мои заказы'), findsOneWidget);
+    expect(api.lastOrdersToken, 'saved-token');
+    expect(find.text('Тверская улица, 10'), findsOneWidget);
+  });
+
+  testWidgets('expired token is cleared and login is displayed', (
+    tester,
+  ) async {
+    final store = MemorySessionStore()..token = 'expired-token';
+    final api = FakeCourierApi()
+      ..ordersError = const ApiException('Unauthenticated.', 401);
+    await tester.pumpWidget(CourierApp(api: api, sessionStore: store));
+    await tester.pumpAndSettle();
+
+    expect(store.token, isNull);
+    expect(find.text('Вход курьера'), findsOneWidget);
+  });
+}
+
+class FakeCourierApi implements CourierApi {
+  ApiException? loginError;
+  ApiException? ordersError;
+  String? lastDeviceName;
+  String? lastOrdersToken;
+
+  @override
+  Future<AuthSession> login({
+    required String email,
+    required String password,
+    required String deviceName,
+  }) async {
+    lastDeviceName = deviceName;
+    if (loginError != null) {
+      throw loginError!;
+    }
+
+    return const AuthSession(
+      token: 'test-token',
+      user: CourierUser(
+        id: 1,
+        name: 'Иван Петров',
+        email: 'courier1@courier.test',
+      ),
+    );
+  }
+
+  @override
+  Future<List<DeliveryOrder>> fetchOrders(
+    String token, {
+    String? status,
+  }) async {
+    lastOrdersToken = token;
+    if (ordersError != null) {
+      throw ordersError!;
+    }
+
+    return [
+      DeliveryOrder(
+        id: 15,
+        customerName: 'Анна Смирнова',
+        customerPhone: '+79991234567',
+        deliveryAddress: 'Тверская улица, 10',
+        latitude: 55.761,
+        longitude: 37.615,
+        status: 'assigned',
+        statusLabel: 'Назначен',
+        createdAt: DateTime(2026, 11, 16, 12),
+      ),
+    ];
+  }
+
+  @override
+  Future<void> logout(String token) async {}
+}
