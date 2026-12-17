@@ -30,8 +30,10 @@
             </form>
         </section>
         <aside class="map-panel detail-map-panel">
-            <div class="delivery-map" data-delivery-map data-readonly="true" data-latitude="{{ $order->delivery_latitude }}" data-longitude="{{ $order->delivery_longitude }}" role="img" aria-label="Точка доставки на карте"></div>
-            <p class="map-attribution">Картографические данные © OpenStreetMap contributors</p>
+            <div class="map-heading"><div><h2>Маршрут курьера</h2><p>Положение обновляется автоматически</p></div><span class="map-crosshair" aria-hidden="true">⌖</span></div>
+            <div class="delivery-map" data-delivery-map data-readonly="true" data-latitude="{{ $order->delivery_latitude }}" data-longitude="{{ $order->delivery_longitude }}" data-route-url="{{ $order->courier ? route('orders.courier-route', $order) : '' }}" role="img" aria-label="Курьер и маршрут до точки доставки"></div>
+            <p class="route-status" data-route-status aria-live="polite">{{ $order->courier ? 'Загружаем положение курьера и маршрут…' : 'Маршрут появится после назначения курьера.' }}</p>
+            <p class="map-attribution">Картографические данные © OpenStreetMap contributors · Маршрут OSRM</p>
         </aside>
     </div>
 @endsection

@@ -4,8 +4,11 @@ import 'package:courier_mobile/models/courier_user.dart';
 import 'package:courier_mobile/models/delivery_order.dart';
 import 'package:courier_mobile/services/courier_api.dart';
 import 'package:courier_mobile/services/location_service.dart';
+import 'package:courier_mobile/services/route_service.dart';
 import 'package:courier_mobile/services/session_store.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -114,6 +117,53 @@ void main() {
     expect(find.text('Геопозиция передана диспетчеру'), findsOneWidget);
   });
 
+  testWidgets('order opens a map with route from courier to destination', (
+    tester,
+  ) async {
+    final store = MemorySessionStore()..token = 'saved-token';
+    final routeService = FakeRouteService();
+    await tester.pumpWidget(
+      CourierApp(
+        api: FakeCourierApi(),
+        sessionStore: store,
+        locationService: FakeLocationService(
+          const CourierCoordinates(latitude: 55.7558, longitude: 37.6173),
+        ),
+        routeService: routeService,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Тверская улица, 10'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('order-route-map')), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.text('1.25 км · около 5.7 мин.'), findsOneWidget);
+    expect(routeService.startLatitude, 55.7558);
+    expect(routeService.endLatitude, 55.761);
+  });
+
+  testWidgets('location is sent again after thirty seconds', (tester) async {
+    final store = MemorySessionStore()..token = 'saved-token';
+    final locationService = FakeLocationService(
+      const CourierCoordinates(latitude: 55.7558, longitude: 37.6173),
+    );
+    await tester.pumpWidget(
+      CourierApp(
+        api: FakeCourierApi(),
+        sessionStore: store,
+        locationService: locationService,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump();
+
+    expect(locationService.calls, 2);
+  });
+
   testWidgets('expired token is cleared and login is displayed', (
     tester,
   ) async {
@@ -208,7 +258,36 @@ class FakeLocationService implements CourierLocationService {
   FakeLocationService([this.coordinates]);
 
   final CourierCoordinates? coordinates;
+  int calls = 0;
 
   @override
-  Future<CourierCoordinates?> currentCoordinates() async => coordinates;
+  Future<CourierCoordinates?> currentCoordinates() async {
+    calls++;
+    return coordinates;
+  }
+}
+
+class FakeRouteService implements CourierRouteService {
+  double? startLatitude;
+  double? endLatitude;
+
+  @override
+  Future<DeliveryRoute> fetchRoute({
+    required double startLatitude,
+    required double startLongitude,
+    required double endLatitude,
+    required double endLongitude,
+  }) async {
+    this.startLatitude = startLatitude;
+    this.endLatitude = endLatitude;
+
+    return DeliveryRoute(
+      points: [
+        LatLng(startLatitude, startLongitude),
+        LatLng(endLatitude, endLongitude),
+      ],
+      distanceKm: 1.25,
+      durationMinutes: 5.7,
+    );
+  }
 }

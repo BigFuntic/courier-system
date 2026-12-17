@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/delivery_order.dart';
 import '../services/courier_api.dart';
 import '../services/location_service.dart';
+import '../services/route_service.dart';
+import 'order_route_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({
@@ -12,6 +16,7 @@ class OrdersScreen extends StatefulWidget {
     required this.onLogout,
     required this.onSessionExpired,
     this.locationService,
+    this.routeService,
   });
 
   final CourierApi api;
@@ -19,6 +24,7 @@ class OrdersScreen extends StatefulWidget {
   final VoidCallback onLogout;
   final VoidCallback onSessionExpired;
   final CourierLocationService? locationService;
+  final CourierRouteService? routeService;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -27,6 +33,7 @@ class OrdersScreen extends StatefulWidget {
 class _OrdersScreenState extends State<OrdersScreen> {
   late final CourierLocationService _locationService =
       widget.locationService ?? GeolocatorLocationService();
+  Timer? _locationTimer;
   final _filters = <String, String>{
     '': 'Все',
     'assigned': 'Назначены',
@@ -46,6 +53,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
     super.initState();
     _loadOrders();
     _updateLocation();
+    _locationTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _updateLocation(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _locationTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadOrders() async {
@@ -140,53 +157,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  void _showOrder(DeliveryOrder order) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Заказ № ${order.id}',
-                style: const TextStyle(
-                  color: Color(0xFF157A73),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                order.deliveryAddress,
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 22),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_outline),
-                title: Text(order.customerName),
-                subtitle: const Text('Получатель'),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.phone_outlined),
-                title: Text(order.customerPhone),
-                subtitle: const Text('Телефон'),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.location_on_outlined),
-                title: Text(
-                  '${order.latitude.toStringAsFixed(6)}, ${order.longitude.toStringAsFixed(6)}',
-                ),
-                subtitle: const Text('Координаты доставки'),
-              ),
-            ],
-          ),
+  void _openOrder(DeliveryOrder order) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => OrderRouteScreen(
+          order: order,
+          locationService: _locationService,
+          routeService: widget.routeService ?? OsrmRouteService(),
         ),
       ),
     );
@@ -342,7 +319,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) => _OrderCard(
                     order: _orders[index],
-                    onTap: () => _showOrder(_orders[index]),
+                    onTap: () => _openOrder(_orders[index]),
                   ),
                 ),
               ),

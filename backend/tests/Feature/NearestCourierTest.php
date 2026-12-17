@@ -70,6 +70,8 @@ class NearestCourierTest extends TestCase
             ->assertJsonCount(3, 'data')
             ->assertJsonPath('data.0.id', $nearest->id)
             ->assertJsonPath('data.0.distance_km', 0)
+            ->assertJsonPath('data.0.latitude', 55.751244)
+            ->assertJsonPath('data.0.longitude', 37.618423)
             ->assertJsonPath('data.1.id', $middle->id)
             ->assertJsonPath('data.1.distance_km', 0.63)
             ->assertJsonPath('data.2.id', $farthest->id)

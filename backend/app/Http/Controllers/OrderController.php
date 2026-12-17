@@ -67,7 +67,7 @@ class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        $order->load(['courier', 'statusHistory.changedBy']);
+        $order->load(['courier.courierProfile', 'statusHistory.changedBy']);
 
         return view('orders.show', compact('order'));
     }

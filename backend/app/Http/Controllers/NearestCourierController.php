@@ -39,6 +39,8 @@ class NearestCourierController extends Controller
                 return [
                     'id' => $courier->id,
                     'name' => $courier->name,
+                    'latitude' => $profile->last_latitude,
+                    'longitude' => $profile->last_longitude,
                     'distance_km' => round($distanceCalculator->inKilometers(
                         (float) $coordinates['latitude'],
                         (float) $coordinates['longitude'],

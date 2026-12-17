@@ -18,7 +18,7 @@
         </div>
     </section>
     <aside class="map-panel">
-        <div class="map-heading"><div><h2>Место доставки</h2><p>Метку можно двигать</p></div><span class="map-crosshair" aria-hidden="true">⌖</span></div>
+        <div class="map-heading"><div><h2>Место доставки</h2><p>Янтарные точки — курьеры на линии</p></div><span class="map-crosshair" aria-hidden="true">⌖</span></div>
         <div class="delivery-map" data-delivery-map data-latitude="{{ $latitude }}" data-longitude="{{ $longitude }}" role="application" aria-label="Выбор точки доставки на карте"></div>
         <p class="map-attribution">Картографические данные © OpenStreetMap contributors</p>
     </aside>
