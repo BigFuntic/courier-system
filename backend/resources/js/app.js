@@ -100,8 +100,13 @@ document.querySelectorAll('[data-delivery-map]').forEach((element) => {
     const longitudeInput = document.getElementById('delivery-longitude');
     const courierSelect = document.querySelector('[data-courier-select]');
     const nearestStatus = document.querySelector('[data-nearest-status]');
+    const addressInput = document.getElementById('delivery-address');
+    const addressStatus = document.querySelector('[data-address-status]');
+    const geocodingUrl = element.dataset.geocodingUrl;
     const courierLayer = L.layerGroup().addTo(map);
     let nearestRequest = 0;
+    let geocodingRequest = 0;
+    let geocodingTimer;
 
     const updateNearestCouriers = async () => {
         if (!courierSelect || !nearestStatus) {
@@ -167,11 +172,56 @@ document.querySelectorAll('[data-delivery-map]').forEach((element) => {
         }
     };
 
+    const updateAddress = (latitude, longitude) => {
+        if (!addressInput || !addressStatus || !geocodingUrl) {
+            return;
+        }
+
+        clearTimeout(geocodingTimer);
+        const requestId = ++geocodingRequest;
+        addressStatus.textContent = 'Определяем адрес…';
+
+        geocodingTimer = setTimeout(async () => {
+            const initialAddress = addressInput.value;
+
+            try {
+                const query = new URLSearchParams({
+                    latitude: latitude.toFixed(7),
+                    longitude: longitude.toFixed(7),
+                });
+                const response = await fetch(`${geocodingUrl}?${query}`, {
+                    headers: { Accept: 'application/json' },
+                });
+                const result = await response.json();
+                if (requestId !== geocodingRequest) {
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error(result.message || 'Не удалось определить адрес.');
+                }
+
+                if (addressInput.value === initialAddress) {
+                    addressInput.value = result.address;
+                    addressStatus.textContent = 'Адрес определён по выбранной точке. Его можно изменить.';
+                } else {
+                    addressStatus.textContent = 'Адрес, который вы начали вводить, сохранён.';
+                }
+            } catch (error) {
+                if (requestId === geocodingRequest) {
+                    addressStatus.textContent = error instanceof Error
+                        ? error.message
+                        : 'Не удалось определить адрес. Введите его вручную.';
+                }
+            }
+        }, 450);
+    };
+
     const setPosition = (position) => {
         marker.setLatLng(position);
         latitudeInput.value = position.lat.toFixed(7);
         longitudeInput.value = position.lng.toFixed(7);
         updateNearestCouriers();
+        updateAddress(position.lat, position.lng);
     };
 
     marker.on('dragend', () => setPosition(marker.getLatLng()));
@@ -187,6 +237,7 @@ document.querySelectorAll('[data-delivery-map]').forEach((element) => {
             marker.setLatLng(position);
             map.panTo(position);
             updateNearestCouriers();
+            updateAddress(nextLatitude, nextLongitude);
         }
     };
 
