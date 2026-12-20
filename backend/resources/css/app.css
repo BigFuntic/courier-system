@@ -87,7 +87,7 @@ h2 { margin-bottom: 8px; font-size: 20px; font-weight: 600; letter-spacing: -0.0
 .address-cell strong { display: block; }
 .address-cell a:hover strong { color: var(--teal); }
 .order-number { margin-bottom: 4px; display: block; color: var(--teal); font-size: 12px; font-weight: 600; }
-.row-actions { display: flex; justify-content: flex-end; gap: 7px; white-space: nowrap; }
+.row-actions { width: 1%; text-align: right; white-space: nowrap; }
 .row-actions form { display: inline-flex; }
 .status-badge { padding: 5px 9px; border-radius: 5px; display: inline-flex; background: #e9eeeb; color: #4d605a; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .status-new { background: #e7edf5; color: #365c87; }
