@@ -18,20 +18,19 @@
 
 - `backend` — веб-панель и API на Laravel;
 - `mobile` — приложение курьера на Flutter;
-- `presentation` — локальные материалы презентации, исключены из Git.
 
 Используются бесплатные OpenStreetMap, Nominatim и публичный демонстрационный сервер OSRM. Для карт, адресов и маршрутов нужен интернет.
 
 ## 1. Требования
 
 - PHP 8.4 или новее и Composer;
-- PostgreSQL с настроенной базой данных;
+- PostgreSQL;
 - Node.js и npm;
 - Flutter SDK;
 - Android SDK;
-- Android-эмулятор или телефон с поддержкой ADB.
+- Android-эмулятор или Android-телефон с поддержкой ADB.
 
-Команды ниже рассчитаны на Windows и PowerShell. На текущем компьютере Android SDK находится в `C:\src\android-sdk`, а эмулятор называется `courier_api36`.
+Команды ниже рассчитаны на Windows и PowerShell. Названия эмуляторов, идентификаторы устройств, IP-адреса и пути к SDK нужно заменить на свои.
 
 Проверка инструментов:
 
@@ -44,17 +43,24 @@ flutter doctor
 adb --version
 ```
 
-## 2. Подготовка backend после клонирования
+## 2. Клонирование и подготовка backend
 
-Перейди в папку backend:
+Склонируй репозиторий:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\backend
+git clone https://github.com/BigFuntic/courier-system.git
+cd courier-system
+```
+
+Установи зависимости backend и создай файл окружения:
+
+```powershell
+cd backend
 composer install
 copy .env.example .env
 ```
 
-Открой `.env` и укажи параметры своей базы PostgreSQL. Затем выполни:
+Открой `.env` и укажи параметры своей базы PostgreSQL: имя базы, пользователя и пароль. Затем выполни:
 
 ```powershell
 php artisan key:generate
@@ -64,25 +70,25 @@ npm install
 npm run build
 ```
 
-Команда `db:seed` создаёт тестовых пользователей и заказы. Для существующей заполненной базы повторно запускать её не нужно.
+Команда `db:seed` создаёт тестовых пользователей и заказы. Для уже заполненной базы повторно запускать её не нужно.
 
 ## 3. Запуск Laravel
 
-Обычно сервер запускается так:
+Из папки `backend` выполни:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\backend
 php artisan serve --host=0.0.0.0 --port=8000
 ```
 
 ### Если в пути к проекту есть кириллица
 
-Если обычная команда не запускает сервер из-за кириллических символов в пути, используй PHP из Herd:
+Если обычная команда не запускает сервер из-за кириллических символов в пути и установлен Laravel Herd, из папки `backend` выполни:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\backend
 & "$env:USERPROFILE\.config\herd\bin\php85\php.exe" artisan serve --host=0.0.0.0 --port=8000
 ```
+
+Если установлена другая версия PHP в Herd, замени `php85` в пути на свою.
 
 Не закрывай терминал во время работы приложения.
 
@@ -92,7 +98,7 @@ cd C:\Documents\MyKimi\Practice\courier-system\backend
 http://127.0.0.1:8000
 ```
 
-Диспетчер:
+Диспетчер после запуска seeder:
 
 ```text
 Почта: dispatcher@courier.test
@@ -101,34 +107,49 @@ http://127.0.0.1:8000
 
 ## 4. Запуск приложения на эмуляторе
 
-### Запусти эмулятор
+### Настройка Android SDK
 
-Открой второй терминал:
+Если Android SDK установлен в стандартную папку, переменные окружения можно задать так:
 
 ```powershell
-$env:ANDROID_HOME = 'C:\src\android-sdk'
-$env:ANDROID_SDK_ROOT = 'C:\src\android-sdk'
-$env:Path = 'C:\src\android-sdk\platform-tools;C:\src\android-sdk\emulator;' + $env:Path
-emulator -avd courier_api36 -no-snapshot -no-snapshot-save -gpu swiftshader
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:Path = "$env:ANDROID_HOME\platform-tools;$env:ANDROID_HOME\emulator;" + $env:Path
 ```
 
-Дождись полной загрузки Android и проверь устройство:
+Если SDK находится в другом месте, замени значение `ANDROID_HOME` на свой путь.
+
+### Запуск эмулятора
+
+Посмотри доступные AVD:
+
+```powershell
+emulator -list-avds
+```
+
+Запусти нужный, заменив `YOUR_AVD_NAME` на его имя:
+
+```powershell
+emulator -avd YOUR_AVD_NAME -no-snapshot -no-snapshot-save -gpu swiftshader
+```
+
+После загрузки Android проверь устройства:
 
 ```powershell
 adb devices
+flutter devices
 ```
 
-Эмулятор обычно называется `emulator-5554`.
+### Запуск Flutter
 
-### Запусти Flutter
-
-Открой третий терминал:
+Открой другой терминал, перейди в папку `mobile` и выполни:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\mobile
 flutter pub get
-flutter run -d emulator-5554 --debug
+flutter run -d EMULATOR_ID --debug
 ```
+
+Замени `EMULATOR_ID` на идентификатор из `flutter devices`, например `emulator-5554`.
 
 Для эмулятора API по умолчанию доступен по адресу:
 
@@ -136,7 +157,7 @@ flutter run -d emulator-5554 --debug
 http://10.0.2.2:8000
 ```
 
-Курьер для входа:
+Курьер после запуска seeder:
 
 ```text
 Почта: courier1@courier.test
@@ -150,14 +171,14 @@ http://10.0.2.2:8000
 Используй **Extended controls → Location** в эмуляторе или команду:
 
 ```powershell
-adb -s emulator-5554 emu geo fix 37.6156 55.7522
+adb -s EMULATOR_ID emu geo fix 37.6156 55.7522
 ```
 
 Сначала указывается долгота, затем широта. После изменения нажми «Обновить» возле статуса геопозиции или подожди автоматического обновления.
 
 ## 5. Запуск на Android-телефоне через USB
 
-### Подготовь телефон
+### Подготовка телефона
 
 1. Открой «Настройки → О телефоне».
 2. Несколько раз нажми «Номер сборки» для включения режима разработчика.
@@ -171,50 +192,52 @@ adb devices
 
 Статус должен быть `device`, а не `unauthorized` или `offline`.
 
-### Узнай IP компьютера
+### IP компьютера
+
+Узнай IPv4-адрес Wi-Fi адаптера:
 
 ```powershell
 ipconfig
 ```
 
-Нужен IPv4-адрес Wi-Fi адаптера. Например, на текущем компьютере это `192.168.3.38`, но после переподключения к сети адрес может измениться.
+В дальнейших командах замени `YOUR_COMPUTER_IP` на этот адрес. Телефон и компьютер должны быть подключены к одной Wi-Fi сети. Laravel должен быть запущен с `--host=0.0.0.0`.
 
-Телефон и компьютер должны быть подключены к одной Wi-Fi сети. Laravel должен быть запущен с `--host=0.0.0.0`.
-
-Проверь с телефона адрес в браузере:
+Проверь с телефона:
 
 ```text
-http://192.168.3.38:8000
+http://YOUR_COMPUTER_IP:8000
 ```
 
 Если Windows покажет запрос брандмауэра, разреши PHP доступ в частной сети.
 
 ### Вариант A: запуск напрямую через Flutter
 
-Найди идентификатор телефона в `adb devices` и подставь его вместо `ID_ТЕЛЕФОНА`. Замени IP на актуальный:
+Из папки `mobile`:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\mobile
-flutter run -d ID_ТЕЛЕФОНА --debug --dart-define=API_BASE_URL=http://192.168.3.38:8000
+flutter run -d PHONE_ID --debug --dart-define=API_BASE_URL=http://YOUR_COMPUTER_IP:8000
 ```
 
-### Вариант B: собрать и установить APK
+Замени `PHONE_ID` на идентификатор телефона из `flutter devices` или `adb devices`.
+
+### Вариант B: сборка и установка APK
+
+Из папки `mobile`:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\mobile
-flutter build apk --debug --dart-define=API_BASE_URL=http://192.168.3.38:8000
+flutter build apk --debug --dart-define=API_BASE_URL=http://YOUR_COMPUTER_IP:8000
 ```
 
-APK появится здесь:
+APK появится по относительному пути:
 
 ```text
-C:\Documents\MyKimi\Practice\courier-system\mobile\build\app\outputs\flutter-apk\app-debug.apk
+build\app\outputs\flutter-apk\app-debug.apk
 ```
 
 Установи его через ADB:
 
 ```powershell
-adb -s ID_ТЕЛЕФОНА install -r build\app\outputs\flutter-apk\app-debug.apk
+adb -s PHONE_ID install -r build\app\outputs\flutter-apk\app-debug.apk
 ```
 
 Можно также скопировать APK на телефон через Проводник, открыть файл и разрешить установку из неизвестных источников.
@@ -241,7 +264,7 @@ Debug APK предназначен только для разработки и �
 
 - Laravel запущен с `--host=0.0.0.0 --port=8000`;
 - используется `http://`, а не `https://`;
-- IP компьютера не изменился;
+- указан актуальный IP компьютера;
 - телефон и компьютер находятся в одной сети;
 - в брандмауэре Windows разрешён PHP в частной сети;
 - в роутере не включена изоляция клиентов Wi-Fi.
@@ -249,7 +272,7 @@ Debug APK предназначен только для разработки и �
 ### Эмулятор не подключается к API
 
 ```powershell
-adb -s emulator-5554 shell toybox nc -z -w 3 10.0.2.2 8000
+adb -s EMULATOR_ID shell toybox nc -z -w 3 10.0.2.2 8000
 ```
 
 Если подключения нет, перезапусти Laravel и проверь, что порт `8000` свободен. При проблемах с сетью эмулятора закрой его и запусти заново с `-no-snapshot -no-snapshot-save`.
@@ -263,32 +286,30 @@ adb -s emulator-5554 shell toybox nc -z -w 3 10.0.2.2 8000
 
 ### OSRM не строит маршрут из-за сертификата PHP
 
-На текущем компьютере в `php.ini` уже настроены пути:
+Укажи в `php.ini` путь к актуальному CA bundle. Для стандартной установки Git for Windows настройки могут выглядеть так:
 
 ```ini
-curl.cainfo = "D:/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
-openssl.cafile = "D:/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
+curl.cainfo = "C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
+openssl.cafile = "C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
 ```
 
-На другом компьютере укажи путь к актуальному CA bundle своей установки Git или другого доверенного набора корневых сертификатов. Не отключай проверку SSL.
+Если Git установлен в другую папку, замени путь на свой. Можно также использовать другой доверенный набор корневых сертификатов. Не отключай проверку SSL. После изменения `php.ini` перезапусти Laravel.
 
 Публичный OSRM не требует оплаты и API-ключа, но не гарантирует постоянную доступность. При временной ошибке повтори запрос позже.
 
 ## 8. Тесты и проверка проекта
 
-Backend:
+Из папки `backend`:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\backend
 php artisan test --compact
 vendor\bin\pint --dirty --format agent
 npm run build
 ```
 
-Flutter:
+Из папки `mobile`:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system\mobile
 dart format lib test
 flutter test
 flutter analyze
@@ -296,10 +317,9 @@ flutter analyze
 
 ## 9. Публикация изменений на GitHub
 
-Из папки проекта:
+Из корня репозитория:
 
 ```powershell
-cd C:\Documents\MyKimi\Practice\courier-system
 git status
 git push origin master
 ```
