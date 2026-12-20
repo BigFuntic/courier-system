@@ -144,6 +144,46 @@ void main() {
     expect(routeService.endLatitude, 55.761);
   });
 
+  testWidgets('courier advances order through all delivery statuses', (
+    tester,
+  ) async {
+    final store = MemorySessionStore()..token = 'saved-token';
+    final api = FakeCourierApi();
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(
+          const CourierCoordinates(latitude: 55.7558, longitude: 37.6173),
+        ),
+        routeService: FakeRouteService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Тверская улица, 10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Принять заказ'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastOrderId, 15);
+    expect(api.lastStatus, 'accepted');
+    expect(find.text('Начать доставку'), findsOneWidget);
+
+    await tester.tap(find.text('Начать доставку'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastStatus, 'in_transit');
+    expect(find.text('Отметить доставленным'), findsOneWidget);
+
+    await tester.tap(find.text('Отметить доставленным'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastStatus, 'delivered');
+    expect(find.text('Заказ доставлен'), findsOneWidget);
+    expect(find.byKey(const Key('advance-order-status')), findsNothing);
+  });
+
   testWidgets('location is sent again after thirty seconds', (tester) async {
     final store = MemorySessionStore()..token = 'saved-token';
     final locationService = FakeLocationService(
@@ -184,6 +224,24 @@ void main() {
   });
 }
 
+DeliveryOrder testOrder({
+  int id = 15,
+  String status = 'assigned',
+  String statusLabel = 'Назначен',
+}) {
+  return DeliveryOrder(
+    id: id,
+    customerName: 'Анна Смирнова',
+    customerPhone: '+79991234567',
+    deliveryAddress: 'Тверская улица, 10',
+    latitude: 55.761,
+    longitude: 37.615,
+    status: status,
+    statusLabel: statusLabel,
+    createdAt: DateTime(2026, 11, 16, 12),
+  );
+}
+
 class FakeCourierApi implements CourierApi {
   ApiException? loginError;
   ApiException? ordersError;
@@ -192,6 +250,9 @@ class FakeCourierApi implements CourierApi {
   String? lastLocationToken;
   double? lastLatitude;
   double? lastLongitude;
+  int? lastOrderId;
+  String? lastStatus;
+  List<DeliveryOrder> orders = [testOrder()];
 
   @override
   Future<AuthSession> login({
@@ -224,19 +285,38 @@ class FakeCourierApi implements CourierApi {
       throw ordersError!;
     }
 
-    return [
-      DeliveryOrder(
-        id: 15,
-        customerName: 'Анна Смирнова',
-        customerPhone: '+79991234567',
-        deliveryAddress: 'Тверская улица, 10',
-        latitude: 55.761,
-        longitude: 37.615,
-        status: 'assigned',
-        statusLabel: 'Назначен',
-        createdAt: DateTime(2026, 11, 16, 12),
-      ),
-    ];
+    return List.of(orders);
+  }
+
+  @override
+  Future<DeliveryOrder> updateOrderStatus(
+    String token, {
+    required int orderId,
+    required String status,
+  }) async {
+    lastOrderId = orderId;
+    lastStatus = status;
+    final index = orders.indexWhere((order) => order.id == orderId);
+    final oldOrder = orders[index];
+    final updatedOrder = DeliveryOrder(
+      id: oldOrder.id,
+      customerName: oldOrder.customerName,
+      customerPhone: oldOrder.customerPhone,
+      deliveryAddress: oldOrder.deliveryAddress,
+      latitude: oldOrder.latitude,
+      longitude: oldOrder.longitude,
+      status: status,
+      statusLabel: switch (status) {
+        'accepted' => 'Принят',
+        'in_transit' => 'В пути',
+        'delivered' => 'Доставлен',
+        _ => oldOrder.statusLabel,
+      },
+      createdAt: oldOrder.createdAt,
+    );
+    orders[index] = updatedOrder;
+
+    return updatedOrder;
   }
 
   @override

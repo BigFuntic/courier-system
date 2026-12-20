@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/delivery_order.dart';
+import '../services/courier_api.dart';
 import '../services/location_service.dart';
 import '../services/route_service.dart';
 
@@ -10,13 +11,19 @@ class OrderRouteScreen extends StatefulWidget {
   const OrderRouteScreen({
     super.key,
     required this.order,
+    required this.api,
+    required this.token,
     required this.locationService,
     required this.routeService,
+    required this.onSessionExpired,
   });
 
   final DeliveryOrder order;
+  final CourierApi api;
+  final String token;
   final CourierLocationService locationService;
   final CourierRouteService routeService;
+  final VoidCallback onSessionExpired;
 
   @override
   State<OrderRouteScreen> createState() => _OrderRouteScreenState();
@@ -24,11 +31,19 @@ class OrderRouteScreen extends StatefulWidget {
 
 class _OrderRouteScreenState extends State<OrderRouteScreen> {
   final _mapController = MapController();
+  late DeliveryOrder _order = widget.order;
   DeliveryRoute? _route;
   CourierCoordinates? _courierPosition;
   bool _isLoading = true;
   bool _isMapReady = false;
+  bool _isUpdatingStatus = false;
   String? _error;
+
+  String? get _nextStatus => const {
+    'assigned': 'accepted',
+    'accepted': 'in_transit',
+    'in_transit': 'delivered',
+  }[_order.status];
 
   @override
   void initState() {
@@ -53,8 +68,8 @@ class _OrderRouteScreenState extends State<OrderRouteScreen> {
       final route = await widget.routeService.fetchRoute(
         startLatitude: position.latitude,
         startLongitude: position.longitude,
-        endLatitude: widget.order.latitude,
-        endLongitude: widget.order.longitude,
+        endLatitude: _order.latitude,
+        endLongitude: _order.longitude,
       );
       if (mounted) {
         setState(() {
@@ -74,6 +89,42 @@ class _OrderRouteScreenState extends State<OrderRouteScreen> {
     }
   }
 
+  Future<void> _advanceStatus() async {
+    final nextStatus = _nextStatus;
+    if (nextStatus == null || _isUpdatingStatus) {
+      return;
+    }
+
+    setState(() => _isUpdatingStatus = true);
+
+    try {
+      final updatedOrder = await widget.api.updateOrderStatus(
+        widget.token,
+        orderId: _order.id,
+        status: nextStatus,
+      );
+      if (mounted) {
+        setState(() => _order = updatedOrder);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Статус обновлён: ${_order.statusLabel}')),
+        );
+      }
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) {
+        widget.onSessionExpired();
+        return;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingStatus = false);
+      }
+    }
+  }
+
   void _fitRoute() {
     if (!_isMapReady || _route == null) {
       return;
@@ -89,12 +140,18 @@ class _OrderRouteScreenState extends State<OrderRouteScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final destination = LatLng(widget.order.latitude, widget.order.longitude);
+    final destination = LatLng(_order.latitude, _order.longitude);
     final courierPosition = _courierPosition;
+    final nextStatus = _nextStatus;
+    final nextStatusLabel = const {
+      'accepted': 'Принять заказ',
+      'in_transit': 'Начать доставку',
+      'delivered': 'Отметить доставленным',
+    }[nextStatus];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Маршрут · заказ № ${widget.order.id}'),
+        title: Text('Маршрут · заказ № ${_order.id}'),
         actions: [
           IconButton(
             onPressed: _isLoading ? null : _loadRoute,
@@ -191,16 +248,22 @@ class _OrderRouteScreenState extends State<OrderRouteScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.order.deliveryAddress,
+                        _order.statusLabel,
+                        style: const TextStyle(
+                          color: Color(0xFF9A6719),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _order.deliveryAddress,
                         style: const TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        '${widget.order.customerName} · ${widget.order.customerPhone}',
-                      ),
+                      Text('${_order.customerName} · ${_order.customerPhone}'),
                       const SizedBox(height: 12),
                       if (_isLoading) ...[
                         const LinearProgressIndicator(),
@@ -227,6 +290,37 @@ class _OrderRouteScreenState extends State<OrderRouteScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                      if (nextStatusLabel != null) ...[
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            key: const Key('advance-order-status'),
+                            onPressed: _isUpdatingStatus
+                                ? null
+                                : _advanceStatus,
+                            icon: _isUpdatingStatus
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.check_circle_outline),
+                            label: Text(nextStatusLabel),
+                          ),
+                        ),
+                      ] else if (_order.status == 'delivered') ...[
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Заказ доставлен',
+                          style: TextStyle(
+                            color: Color(0xFF286545),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

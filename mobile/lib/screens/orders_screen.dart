@@ -157,16 +157,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  void _openOrder(DeliveryOrder order) {
-    Navigator.of(context).push(
+  Future<void> _openOrder(DeliveryOrder order) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => OrderRouteScreen(
           order: order,
+          api: widget.api,
+          token: widget.token,
           locationService: _locationService,
           routeService: widget.routeService ?? OsrmRouteService(),
+          onSessionExpired: widget.onSessionExpired,
         ),
       ),
     );
+    if (mounted) {
+      _loadOrders();
+    }
   }
 
   @override
