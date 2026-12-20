@@ -24,4 +24,14 @@ enum OrderStatus: string
             self::Cancelled => 'Отменён',
         };
     }
+
+    public function nextForCourier(): ?self
+    {
+        return match ($this) {
+            self::Assigned => self::Accepted,
+            self::Accepted => self::InTransit,
+            self::InTransit => self::Delivered,
+            default => null,
+        };
+    }
 }
