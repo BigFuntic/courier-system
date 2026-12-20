@@ -34,6 +34,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   late final CourierLocationService _locationService =
       widget.locationService ?? GeolocatorLocationService();
   Timer? _locationTimer;
+  Timer? _ordersTimer;
   final _filters = <String, String>{
     '': 'Все',
     'assigned': 'Назначены',
@@ -43,6 +44,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   };
   List<DeliveryOrder> _orders = [];
   bool _isLoading = true;
+  bool _isFetchingOrders = false;
+  bool _hasLoadedOrders = false;
   String? _error;
   String _selectedStatus = '';
   bool _isUpdatingLocation = false;
@@ -57,19 +60,31 @@ class _OrdersScreenState extends State<OrdersScreen> {
       const Duration(seconds: 30),
       (_) => _updateLocation(),
     );
+    _ordersTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _loadOrders(silently: true),
+    );
   }
 
   @override
   void dispose() {
     _locationTimer?.cancel();
+    _ordersTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadOrders() async {
-    setState(() {
-      _isLoading = _orders.isEmpty;
-      _error = null;
-    });
+  Future<void> _loadOrders({bool silently = false}) async {
+    if (_isFetchingOrders) {
+      return;
+    }
+
+    _isFetchingOrders = true;
+    if (!silently) {
+      setState(() {
+        _isLoading = _orders.isEmpty;
+        _error = null;
+      });
+    }
 
     try {
       final orders = await widget.api.fetchOrders(
@@ -77,9 +92,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
         status: _selectedStatus.isEmpty ? null : _selectedStatus,
       );
       if (mounted) {
+        if (silently && _hasLoadedOrders) {
+          _notifyAboutNewOrders(orders);
+        }
         setState(() {
           _orders = orders;
           _isLoading = false;
+          _hasLoadedOrders = true;
         });
       }
     } on ApiException catch (error) {
@@ -87,13 +106,32 @@ class _OrdersScreenState extends State<OrdersScreen> {
         widget.onSessionExpired();
         return;
       }
-      if (mounted) {
+      if (mounted && !silently) {
         setState(() {
           _error = error.message;
           _isLoading = false;
         });
       }
+    } finally {
+      _isFetchingOrders = false;
     }
+  }
+
+  void _notifyAboutNewOrders(List<DeliveryOrder> orders) {
+    final knownIds = _orders.map((order) => order.id).toSet();
+    final newOrders = orders
+        .where((order) => !knownIds.contains(order.id))
+        .toList();
+    if (newOrders.isEmpty) {
+      return;
+    }
+
+    final message = newOrders.length == 1
+        ? 'Новый заказ № ${newOrders.first.id}: ${newOrders.first.deliveryAddress}'
+        : 'Новых заказов: ${newOrders.length}';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
+    );
   }
 
   Future<void> _updateLocation() async {

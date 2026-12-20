@@ -184,6 +184,28 @@ void main() {
     expect(find.byKey(const Key('advance-order-status')), findsNothing);
   });
 
+  testWidgets('new assigned order appears automatically with notification', (
+    tester,
+  ) async {
+    final store = MemorySessionStore()..token = 'saved-token';
+    final api = FakeCourierApi();
+    await tester.pumpWidget(
+      CourierApp(
+        api: api,
+        sessionStore: store,
+        locationService: FakeLocationService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    api.orders.add(testOrder(id: 16));
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pump();
+
+    expect(api.ordersCalls, 2);
+    expect(find.text('Новый заказ № 16: Тверская улица, 10'), findsOneWidget);
+  });
+
   testWidgets('location is sent again after thirty seconds', (tester) async {
     final store = MemorySessionStore()..token = 'saved-token';
     final locationService = FakeLocationService(
@@ -252,6 +274,7 @@ class FakeCourierApi implements CourierApi {
   double? lastLongitude;
   int? lastOrderId;
   String? lastStatus;
+  int ordersCalls = 0;
   List<DeliveryOrder> orders = [testOrder()];
 
   @override
@@ -281,6 +304,7 @@ class FakeCourierApi implements CourierApi {
     String? status,
   }) async {
     lastOrdersToken = token;
+    ordersCalls++;
     if (ordersError != null) {
       throw ordersError!;
     }
